@@ -22,26 +22,19 @@ class BookingService
     {
         $start = CarbonImmutable::parse($data['start_date'])->startOfDay();
         $end = CarbonImmutable::parse($data['end_date'])->startOfDay();
+        $guests = (int) ($data['guests'] ?? 1);
 
-        if ($end->lessThanOrEqualTo($start)) {
-            throw ValidationException::withMessages([
-                'end_date' => 'La date de fin doit être postérieure à la date de début.',
-            ]);
-        }
+        $this->assertValidPeriod($start, $end);
 
+        // Contrôlé à la création seulement : un admin doit pouvoir corriger
+        // une réservation passée sans être bloqué par cette règle.
         if ($start->lessThan(CarbonImmutable::today())) {
             throw ValidationException::withMessages([
                 'start_date' => 'La date de début ne peut pas être dans le passé.',
             ]);
         }
 
-        $guests = (int) ($data['guests'] ?? 1);
-
-        if ($guests > $property->capacity) {
-            throw ValidationException::withMessages([
-                'guests' => "Ce bien accueille au maximum {$property->capacity} personne(s).",
-            ]);
-        }
+        $this->assertCapacity($property, $guests);
 
         $status = $data['status'] ?? BookingStatus::Pending;
 
@@ -59,11 +52,7 @@ class BookingService
             // Sérialise deux demandes concurrentes sur le même bien.
             Property::whereKey($property->id)->lockForUpdate()->firstOrFail();
 
-            if ($this->availability->overlaps($property, $start, $end)) {
-                throw ValidationException::withMessages([
-                    'start_date' => 'Ce bien est déjà réservé sur cette période.',
-                ]);
-            }
+            $this->assertAvailable($property, $start, $end);
 
             $booking = $property->bookings()->create([
                 'user_id' => $user->id,
@@ -73,15 +62,45 @@ class BookingService
                 'status' => $status,
             ]);
 
-            // Une ligne par nuit : la contrainte unique(property_id, date)
-            // fait échouer tout doublon concurrent au niveau MySQL.
-            $nights = [];
-            for ($date = $start; $date->lessThan($end); $date = $date->addDay()) {
-                $nights[] = ['property_id' => $property->id, 'date' => $date->toDateString()];
-            }
-            $booking->nights()->createMany($nights);
+            $this->writeNights($booking);
 
             return $booking;
+        });
+    }
+
+    /**
+     * Déplace une réservation existante (changement de dates et/ou de bien).
+     * La totalité des nuits est réécrite : la contrainte unique reste la
+     * garantie de dernier recours.
+     */
+    public function reschedule(Booking $booking, Property $property, CarbonImmutable $start, CarbonImmutable $end): void
+    {
+        $start = $start->startOfDay();
+        $end = $end->startOfDay();
+
+        $this->assertValidPeriod($start, $end);
+
+        DB::transaction(function () use ($booking, $property, $start, $end) {
+            Property::whereKey($property->id)->lockForUpdate()->firstOrFail();
+
+            if ($this->availability->overlaps($property, $start, $end, $booking->id)) {
+                throw ValidationException::withMessages([
+                    'start_date' => 'Ce bien est déjà réservé sur cette période.',
+                ]);
+            }
+
+            $nights = (int) $start->diffInDays($end);
+
+            $booking->forceFill([
+                'property_id' => $property->id,
+                'start_date' => $start->toDateString(),
+                'end_date' => $end->toDateString(),
+                // Un déplacement explicite re-tarifie le séjour.
+                'total_price' => $nights * (float) $property->price_per_night,
+            ])->save();
+
+            $booking->nights()->delete();
+            $this->writeNights($booking);
         });
     }
 
@@ -104,5 +123,52 @@ class BookingService
         }
 
         $booking->update(['status' => BookingStatus::Confirmed]);
+    }
+
+    /**
+     * Réécrit les nuits d'une réservation à partir de ses dates courantes.
+     */
+    public function writeNights(Booking $booking): void
+    {
+        $nights = [];
+        $start = CarbonImmutable::parse($booking->start_date);
+
+        for ($date = $start; $date->lessThan($booking->end_date); $date = $date->addDay()) {
+            $nights[] = [
+                'property_id' => $booking->property_id,
+                'date' => $date->toDateString(),
+            ];
+        }
+
+        if ($nights !== []) {
+            $booking->nights()->createMany($nights);
+        }
+    }
+
+    private function assertValidPeriod(CarbonImmutable $start, CarbonImmutable $end): void
+    {
+        if ($end->lessThanOrEqualTo($start)) {
+            throw ValidationException::withMessages([
+                'end_date' => 'La date de fin doit être postérieure à la date de début.',
+            ]);
+        }
+    }
+
+    private function assertCapacity(Property $property, int $guests): void
+    {
+        if ($guests > $property->capacity) {
+            throw ValidationException::withMessages([
+                'guests' => "Ce bien accueille au maximum {$property->capacity} personne(s).",
+            ]);
+        }
+    }
+
+    private function assertAvailable(Property $property, CarbonImmutable $start, CarbonImmutable $end): void
+    {
+        if ($this->availability->overlaps($property, $start, $end)) {
+            throw ValidationException::withMessages([
+                'start_date' => 'Ce bien est déjà réservé sur cette période.',
+            ]);
+        }
     }
 }
