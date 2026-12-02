@@ -20,7 +20,7 @@ Mini-application de réservation de biens immobiliers : catalogue avec filtre de
 - **Catalogue public** — recherche plein texte (nom + description), filtre de disponibilité sur une plage de dates, pagination, et URL partageables : `/properties?q=villa&from=2026-12-07&to=2026-12-09`.
 - **Réservation** — validation serveur (arrivée non passée, départ > arrivée, capacité), anti-chevauchement, prix total recalculé en direct à chaque changement de date.
 - **Mes réservations** — uniquement les réservations de l'utilisateur connecté, annulation autorisée par policy, la période annulée redevient immédiatement disponible.
-- **Administration Filament** — CRUD biens et réservations, filtres (statut, bien, client, disponibilité sur une période), badges de statut, accès réservé aux administrateurs, et **même règle d'anti-chevauchement que le front**.
+- **Administration Filament** — CRUD biens et réservations, filtres (statut, bien, client, disponibilité sur une période), badges de statut, accès réservé aux administrateurs, et **même règle d'anti-chevauchement que le front**. L'administrateur **valide ou refuse** les demandes depuis la liste ou depuis la file d'attente du tableau de bord.
 
 ## Installation
 
@@ -50,7 +50,7 @@ L'application est disponible sur http://localhost:8000.
 | Administrateur | `admin@example.com` | `password` | `/admin` |
 | Client | `client@example.com` | `password` | `/properties`, `/my-bookings` |
 
-Le seeder crée 10 biens et 4 réservations : 3 confirmées sur les 3 premiers biens (J+5 → J+8), et 1 annulée sur le 10ᵉ bien (J+20 → J+22). Les dates sont relatives au jour du seed, les tests et le catalogue restent donc cohérents quelle que soit la date d'exécution.
+Le seeder crée 10 biens et 4 réservations : 2 confirmées, 1 **en attente de validation** (pour la file de l'admin) et 1 annulée. Les dates sont relatives au jour du seed, les tests et le catalogue restent donc cohérents quelle que soit la date d'exécution.
 
 ### Repartir de zéro
 
@@ -64,7 +64,7 @@ php artisan migrate:fresh --seed
 php artisan test
 ```
 
-**64 tests, 137 assertions.**
+**79 tests, 181 assertions.**
 
 | Fichier | Ce qui est vérifié |
 |---|---|
@@ -76,6 +76,7 @@ php artisan test
 | `BookingFormTest` | total en direct, création + nuits + redirection, erreur de champ sur conflit, dates invalides, authentification |
 | `MyBookingsTest` | filtrage par utilisateur, annulation, 404 sur la réservation d'autrui |
 | `AdminPanelTest` | 403 pour un client, redirection pour un invité, 200 et contenu pour un admin |
+| `AdminBookingActionsTest` | validation et refus depuis la table Filament, actions absentes sur une annulée, file d'attente du dashboard |
 
 En local les tests tournent sur **SQLite en mémoire** (rapide, isolé). La CI exporte `DB_CONNECTION=mysql` : `phpunit.xml` déclare ses valeurs avec `force="false"`, donc l'environnement réel gagne et la suite s'exécute contre **MySQL 8**. J'ai vérifié les deux modes localement : 64 tests verts dans chacun.
 
@@ -122,7 +123,11 @@ Le cast natif `date` de Laravel sérialise en `Y-m-d H:i:s`. MySQL tronque (colo
 
 La spec autorise « Laravel 11+ ». Laravel 11 est sorti du support de sécurité et Composer 2.11 refuse d'installer un framework porteur d'avis de sécurité ; Laravel 13 exige PHP 8.3. Laravel 12 est donc le seul choix à la fois compatible (PHP 8.2) et maintenu. Filament 3.3.60 et Breeze 2.4 supportent Laravel 12.
 
-### 8. L'admin ne contourne pas les règles
+### 8. Des transitions d'état explicites
+
+Un statut ne change jamais « à la main » : `BookingService::transitionTo()` définit les transitions autorisées (`pending → confirmed`, `pending → cancelled`, `confirmed → cancelled`, et rien d'autre). Une annulation est définitive, une réservation confirmée ne redevient pas « en attente ». Les actions Filament **Valider** / **Refuser** passent par le même service : les garde-fous valent aussi pour l'admin, et un refus libère immédiatement les nuits.
+
+### 9. L'admin ne contourne pas les règles
 
 `CreateBooking::handleRecordCreation()` appelle `BookingService::create()` ; un conflit produit une notification et un `Halt` qui annule la transaction. `EditBooking::handleRecordUpdate()` valide **avant** d'écrire, puis délègue à `BookingService::reschedule()`. Sans cela, le panel aurait été une porte dérobée.
 
@@ -163,7 +168,8 @@ tests/Feature/                      # 8 fichiers, 64 tests
 |---|---|
 | Catalogue filtré sur une période partiellement occupée | `docs/01-catalogue.png` |
 | Réservation avec total calculé en direct | `docs/02-reservation.png` |
-| Administration Filament | `docs/03-admin.png` |
+| Administration Filament — réservations et actions de modération | `docs/03-admin.png` |
+| Tableau de bord admin — file de validation | `docs/04-admin-validation.png` |
 
 ![Formulaire de réservation](docs/02-reservation.png)
 

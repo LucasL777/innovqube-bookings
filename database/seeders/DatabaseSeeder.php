@@ -31,14 +31,21 @@ class DatabaseSeeder extends Seeder
         // Trois réservations à venir : le filtre de disponibilité du
         // catalogue aura de la matière. On passe par le service pour que
         // les nuits soient bien écrites dans booking_nights.
-        foreach ($properties->take(3) as $property) {
+        // La première reste « en attente » pour alimenter la file de
+        // validation de l'administrateur.
+        foreach ($properties->take(3) as $index => $property) {
             $start = CarbonImmutable::today()->addDays(5);
 
-            $bookings->create($client, $property, [
+            $data = [
                 'start_date' => $start->toDateString(),
                 'end_date' => $start->addDays(3)->toDateString(),
-                'status' => BookingStatus::Confirmed,
-            ]);
+            ];
+
+            if ($index > 0) {
+                $data['status'] = BookingStatus::Confirmed;
+            }
+
+            $bookings->create($client, $property, $data);
         }
 
         // Une annulation : la période doit redevenir disponible.

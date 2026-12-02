@@ -13,6 +13,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Support\Exceptions\Halt;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 
 class EditBooking extends EditRecord
 {
@@ -26,20 +27,34 @@ class EditBooking extends EditRecord
     }
 
     /**
-     * Toute modification de dates ou de bien repasse par les règles
-     * métier : on valide avant d'écrire, jamais l'inverse.
+     * Toute modification de dates, de bien ou de statut repasse par le
+     * service : on valide avant d'écrire, jamais l'inverse.
      */
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
         $property = Property::findOrFail($data['property_id']);
-        $status = BookingStatus::from($data['status']);
+        $target = BookingStatus::from($data['status']);
         $start = CarbonImmutable::parse($data['start_date']);
         $end = CarbonImmutable::parse($data['end_date']);
 
-        $isCancelling = $status === BookingStatus::Cancelled;
+        $service = app(BookingService::class);
 
-        if (! $isCancelling
-            && app(BookingAvailability::class)->overlaps($property, $start, $end, $record->id)) {
+        // Refus / annulation : le statut seul compte, les dates sont
+        // libérées par le service.
+        if ($target === BookingStatus::Cancelled) {
+            try {
+                $service->transitionTo($record, BookingStatus::Cancelled);
+            } catch (ValidationException $exception) {
+                $this->fail($exception);
+            }
+
+            $record->update(['guests' => $data['guests']]);
+
+            return $record;
+        }
+
+        // Validation des dates AVANT toute écriture.
+        if (app(BookingAvailability::class)->overlaps($property, $start, $end, $record->id)) {
             Notification::make()
                 ->danger()
                 ->title('Chevauchement')
@@ -49,17 +64,30 @@ class EditBooking extends EditRecord
             throw new Halt;
         }
 
-        $record->update([
-            'guests' => $data['guests'],
-            'status' => $status,
-        ]);
-
-        if ($isCancelling) {
-            app(BookingService::class)->cancel($record);
-        } else {
-            app(BookingService::class)->reschedule($record, $property, $start, $end);
+        try {
+            $service->transitionTo($record, $target);
+        } catch (ValidationException $exception) {
+            $this->fail($exception);
         }
 
+        $record->update(['guests' => $data['guests']]);
+
+        $service->reschedule($record, $property, $start, $end);
+
         return $record;
+    }
+
+    /**
+     * @throws Halt
+     */
+    private function fail(ValidationException $exception): never
+    {
+        Notification::make()
+            ->danger()
+            ->title('Modification impossible')
+            ->body(collect($exception->errors())->flatten()->first() ?? 'Transition non autorisée.')
+            ->send();
+
+        throw new Halt;
     }
 }

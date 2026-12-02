@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Enums\BookingStatus;
+use App\Filament\Actions\BookingActions;
 use App\Filament\Resources\BookingResource\Pages;
 use App\Models\Booking;
 use App\Models\Property;
@@ -128,6 +129,8 @@ class BookingResource extends Resource
                     ->searchable(),
             ])
             ->actions([
+                BookingActions::confirm(),
+                BookingActions::refuse(),
                 Tables\Actions\EditAction::make()->label('Modifier'),
                 Tables\Actions\DeleteAction::make()->label('Supprimer'),
             ])

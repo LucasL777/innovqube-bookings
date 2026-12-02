@@ -38,6 +38,44 @@ class BookingStatusTest extends TestCase
         app(BookingService::class)->confirm($booking);
     }
 
+    public function test_a_confirmed_booking_cannot_go_back_to_pending(): void
+    {
+        $booking = Booking::factory()->create(); // confirmed
+
+        $this->expectException(ValidationException::class);
+
+        app(BookingService::class)->transitionTo($booking, BookingStatus::Pending);
+    }
+
+    public function test_a_cancelled_booking_cannot_be_reactivated(): void
+    {
+        $booking = Booking::factory()->cancelled()->create();
+
+        $this->expectException(ValidationException::class);
+
+        app(BookingService::class)->transitionTo($booking, BookingStatus::Confirmed);
+    }
+
+    public function test_a_confirmed_booking_can_be_refused_and_frees_its_nights(): void
+    {
+        $property = \App\Models\Property::factory()->create();
+
+        $booking = app(BookingService::class)->create(
+            User::factory()->create(),
+            $property,
+            ['start_date' => $this->day(10), 'end_date' => $this->day(13)],
+        );
+
+        app(BookingService::class)->confirm($booking);
+
+        $this->assertSame(3, $booking->nights()->count());
+
+        app(BookingService::class)->transitionTo($booking, BookingStatus::Cancelled);
+
+        $this->assertSame(BookingStatus::Cancelled, $booking->fresh()->status);
+        $this->assertSame(0, $booking->nights()->count());
+    }
+
     public function test_cancelling_releases_the_nights_of_the_period(): void
     {
         $property = \App\Models\Property::factory()->create();

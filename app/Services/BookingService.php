@@ -114,6 +114,44 @@ class BookingService
         });
     }
 
+    /**
+     * Transitions autorisées :
+     *   pending   -> confirmed | cancelled
+     *   confirmed -> cancelled
+     *   cancelled -> (aucune)
+     *
+     * On ne revient jamais en arrière : une annulation est définitive, et
+     * une réservation confirmée ne redevient pas « en attente ».
+     */
+    public function transitionTo(Booking $booking, BookingStatus $target): void
+    {
+        $current = $booking->status;
+
+        if ($current === $target) {
+            return;
+        }
+
+        $allowed = match ($current) {
+            BookingStatus::Pending => [BookingStatus::Confirmed, BookingStatus::Cancelled],
+            BookingStatus::Confirmed => [BookingStatus::Cancelled],
+            BookingStatus::Cancelled => [],
+        };
+
+        if (! in_array($target, $allowed, true)) {
+            throw ValidationException::withMessages([
+                'status' => "Transition impossible : {$current->label()} → {$target->label()}.",
+            ]);
+        }
+
+        if ($target === BookingStatus::Cancelled) {
+            $this->cancel($booking);
+
+            return;
+        }
+
+        $this->confirm($booking);
+    }
+
     public function confirm(Booking $booking): void
     {
         if ($booking->status === BookingStatus::Cancelled) {
