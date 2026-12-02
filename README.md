@@ -1,66 +1,170 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# InnovQube Bookings — test technique Laravel
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Mini-application de réservation de biens immobiliers : catalogue avec filtre de disponibilité, réservation avec calcul du prix en direct, gestion de ses propres réservations, et administration Filament.
 
-## About Laravel
+![Catalogue des biens](docs/01-catalogue.png)
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Stack
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+| Composant | Version |
+|---|---|
+| PHP | 8.2 |
+| Laravel | 12.75 |
+| Livewire | 3 |
+| Filament | 3.3 |
+| Tailwind CSS | 3.4 |
+| Base de données | MySQL 8 (CI) · MariaDB 10.4 (poste de dev) |
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Fonctionnalités
 
-## Learning Laravel
+- **Catalogue public** — recherche plein texte (nom + description), filtre de disponibilité sur une plage de dates, pagination, et URL partageables : `/properties?q=villa&from=2026-12-07&to=2026-12-09`.
+- **Réservation** — validation serveur (arrivée non passée, départ > arrivée, capacité), anti-chevauchement, prix total recalculé en direct à chaque changement de date.
+- **Mes réservations** — uniquement les réservations de l'utilisateur connecté, annulation autorisée par policy, la période annulée redevient immédiatement disponible.
+- **Administration Filament** — CRUD biens et réservations, filtres (statut, bien, client, disponibilité sur une période), badges de statut, accès réservé aux administrateurs, et **même règle d'anti-chevauchement que le front**.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Installation
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+Prérequis : PHP 8.2+, Composer, MySQL ou MariaDB, Node 18+.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+```bash
+composer install
+cp .env.example .env
+php artisan key:generate
 
-## Laravel Sponsors
+# créer la base
+mysql -u root -e "CREATE DATABASE booking CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+php artisan migrate --seed
+npm install
+npm run build
 
-### Premium Partners
+php artisan serve
+```
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
+L'application est disponible sur http://localhost:8000.
 
-## Contributing
+### Comptes de démonstration
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+| Rôle | Email | Mot de passe | Accès |
+|---|---|---|---|
+| Administrateur | `admin@example.com` | `password` | `/admin` |
+| Client | `client@example.com` | `password` | `/properties`, `/my-bookings` |
 
-## Code of Conduct
+Le seeder crée 10 biens et 4 réservations : 3 confirmées sur les 3 premiers biens (J+5 → J+8), et 1 annulée sur le 10ᵉ bien (J+20 → J+22). Les dates sont relatives au jour du seed, les tests et le catalogue restent donc cohérents quelle que soit la date d'exécution.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+### Repartir de zéro
 
-## Security Vulnerabilities
+```bash
+php artisan migrate:fresh --seed
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Tests
 
-## License
+```bash
+php artisan test
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+**64 tests, 137 assertions.**
+
+| Fichier | Ce qui est vérifié |
+|---|---|
+| `BookingRulesTest` | refus du chevauchement, séjour dos à dos accepté, réservation annulée ignorée, prix (3 nuits × 120 € = 360 €), date passée refusée, contrainte unique en base |
+| `BookingStatusTest` | transitions `pending → confirmed`, refus de confirmer une annulée, libération des nuits à l'annulation, re-réservation de la même période |
+| `BookingRescheduleTest` | déplacement refusé en cas de conflit, réécriture des nuits et du prix, ancienne période libérée |
+| `BookingPolicyTest` | propriétaire, intrus, annulée, séjour commencé, administrateur |
+| `PropertyCatalogTest` | bien réservé masqué, dos à dos conservé, bien annulé réaffiché, recherche, page publique |
+| `BookingFormTest` | total en direct, création + nuits + redirection, erreur de champ sur conflit, dates invalides, authentification |
+| `MyBookingsTest` | filtrage par utilisateur, annulation, 404 sur la réservation d'autrui |
+| `AdminPanelTest` | 403 pour un client, redirection pour un invité, 200 et contenu pour un admin |
+
+En local les tests tournent sur **SQLite en mémoire** (rapide, isolé). La CI exporte `DB_CONNECTION=mysql` : `phpunit.xml` déclare ses valeurs avec `force="false"`, donc l'environnement réel gagne et la suite s'exécute contre **MySQL 8**. J'ai vérifié les deux modes localement : 64 tests verts dans chacun.
+
+## Choix techniques
+
+### 1. Intervalles semi-ouverts `[arrivée, départ)`
+
+Un séjour occupe les nuits `arrivée … départ-1`. Deux séjours se chevauchent si et seulement si :
+
+```php
+$query->where('start_date', '<', $end)->where('end_date', '>', $start);
+```
+
+Les bornes sont **strictes** : un départ le 10 et une arrivée le 10 sont compatibles (séjours dos à dos). Un `<=` ou `>=` interdit cette situation, qui est pourtant la norme dans l'hôtellerie. Un test dédié verrouille ce comportement.
+
+Seuls les statuts `pending` et `confirmed` bloquent (`BookingStatus::blocking()`) : une réservation annulée libère la période.
+
+### 2. Le prix est un instantané
+
+`bookings.total_price` est écrit à la création (nuits × prix du bien). Si le tarif du bien change ensuite, l'historique ne bouge pas. Le modèle le calcule une seule fois, dans un hook `creating`, ce qui garantit la cohérence quel que soit le point d'entrée (formulaire, admin, factory, seeder). Un déplacement explicite depuis l'admin re-tarifie le séjour, puisque les dates changent.
+
+### 3. Double-booking bloqué au niveau de la base
+
+MySQL n'a pas de contrainte d'exclusion (contrairement à PostgreSQL). La parade retenue : une table **`booking_nights (booking_id, property_id, date)`** avec `unique(property_id, date)`. Chaque réservation écrit une ligne par nuit ; deux réservations qui se chevauchent violent la contrainte, même si elles arrivent exactement au même instant. En complément, la création verrouille la ligne du bien (`SELECT … FOR UPDATE`) dans une transaction, ce qui sérialise les demandes concurrentes.
+
+C'est une garantie réelle, pas une convention : un test insère deux fois la même nuit et attend une `QueryException`.
+
+### 4. Une seule définition du chevauchement
+
+La sémantique vit dans deux scopes Eloquent (`Booking::active()`, `Booking::overlapping()`), utilisés par `BookingService`, par le catalogue public et par le filtre Filament. Aucune requête ne réimplémente la règle, donc aucune ne peut la contredire.
+
+### 5. Autorisation en profondeur
+
+- `BookingPolicy::cancel()` : propriétaire **et** séjour non commencé **et** non annulé.
+- `BookingPolicy::before()` : un admin passe tous les contrôles, puisqu'il opère l'ensemble du panel.
+- La page « Mes réservations » cumule `Auth::user()->bookings()` (une réservation d'autrui renvoie 404) et `Gate::authorize()` (403 sur une action interdite). Deux barrières indépendantes.
+- `User implements FilamentUser` : `canAccessPanel()` renvoie `is_admin`, donc un client connecté reçoit un 403 sur `/admin`.
+
+### 6. Un cast de date « pure »
+
+Le cast natif `date` de Laravel sérialise en `Y-m-d H:i:s`. MySQL tronque (colonne `DATE`), **SQLite non** : la comparaison `'2026-12-17 00:00:00' > '2026-12-17'` renvoie vrai et le séjour dos à dos est refusé. Le cast `App\Casts\DateOnly` lit et écrit strictement `Y-m-d`, ce qui rend le comportement identique sur les deux moteurs. Le test « dos à dos » a détecté ce bug avant toute mise en production.
+
+### 7. Laravel 12 plutôt que 11
+
+La spec autorise « Laravel 11+ ». Laravel 11 est sorti du support de sécurité et Composer 2.11 refuse d'installer un framework porteur d'avis de sécurité ; Laravel 13 exige PHP 8.3. Laravel 12 est donc le seul choix à la fois compatible (PHP 8.2) et maintenu. Filament 3.3.60 et Breeze 2.4 supportent Laravel 12.
+
+### 8. L'admin ne contourne pas les règles
+
+`CreateBooking::handleRecordCreation()` appelle `BookingService::create()` ; un conflit produit une notification et un `Halt` qui annule la transaction. `EditBooking::handleRecordUpdate()` valide **avant** d'écrire, puis délègue à `BookingService::reschedule()`. Sans cela, le panel aurait été une porte dérobée.
+
+## Limites connues
+
+- Pas de calendrier visuel de disponibilité (le filtre par dates couvre le besoin fonctionnel).
+- Pas d'e-mail de confirmation ni de file d'attente.
+- Pas de gestion de paiement.
+- Développement local sur MariaDB 10.4 (XAMPP) : le schéma et les requêtes sont identiques, la CI valide sur MySQL 8.
+- L'interface Filament conserve quelques libellés anglais (`Dashboard`, `Search`) : les composants métier sont traduits.
+
+## Structure
+
+```
+app/
+├── Casts/DateOnly.php              # cast de date Y-m-d
+├── Enums/BookingStatus.php         # pending / confirmed / cancelled
+├── Filament/Resources/             # PropertyResource, BookingResource (+ pages)
+├── Livewire/
+│   ├── PropertyCatalog.php         # catalogue public
+│   ├── BookingForm.php             # réservation + total en direct
+│   └── MyBookings.php              # mes réservations + annulation
+├── Models/{Property,Booking,BookingNight,User}.php
+├── Policies/BookingPolicy.php
+└── Services/
+    ├── BookingAvailability.php     # overlaps()
+    └── BookingService.php          # create / reschedule / cancel / confirm
+database/
+├── migrations/                     # properties, bookings, booking_nights, is_admin
+├── factories/                      # Property, Booking, User (+ état admin)
+└── seeders/DatabaseSeeder.php
+tests/Feature/                      # 8 fichiers, 64 tests
+```
+
+## Captures
+
+| Écran | Fichier |
+|---|---|
+| Catalogue filtré sur une période partiellement occupée | `docs/01-catalogue.png` |
+| Réservation avec total calculé en direct | `docs/02-reservation.png` |
+| Administration Filament | `docs/03-admin.png` |
+
+![Formulaire de réservation](docs/02-reservation.png)
+
+![Administration Filament](docs/03-admin.png)
