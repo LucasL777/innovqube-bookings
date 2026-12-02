@@ -105,6 +105,53 @@ class PropertyCatalogTest extends TestCase
             ->assertSee('to='.$this->day(14));
     }
 
+    public function test_it_warns_when_the_arrival_date_is_in_the_past(): void
+    {
+        Property::factory()->create(['name' => 'Bien visible']);
+
+        Livewire::test(PropertyCatalog::class)
+            ->set('from', $this->day(-3))
+            ->set('to', $this->day(4))
+            ->assertSee("La date d'arrivée ne peut pas être dans le passé.")
+            ->assertSee('Bien visible');
+    }
+
+    public function test_it_warns_when_the_departure_is_before_the_arrival(): void
+    {
+        Livewire::test(PropertyCatalog::class)
+            ->set('from', $this->day(10))
+            ->set('to', $this->day(8))
+            ->assertSee("La date de départ doit être postérieure à la date d'arrivée.");
+    }
+
+    public function test_an_invalid_date_filter_is_not_applied(): void
+    {
+        $property = Property::factory()->create(['name' => 'Bien réservé']);
+
+        Booking::factory()->for($property)->create([
+            'start_date' => $this->day(10),
+            'end_date' => $this->day(15),
+        ]);
+
+        // La plage est invalide : le message s'affiche et aucune
+        // propriété n'est masquée par le filtre.
+        Livewire::test(PropertyCatalog::class)
+            ->set('from', $this->day(-2))
+            ->set('to', $this->day(20))
+            ->assertSee('Bien réservé')
+            ->assertSee("ne peut pas être dans le passé.");
+    }
+
+    public function test_the_booking_link_ignores_invalid_dates(): void
+    {
+        Property::factory()->create(['name' => 'Bien simple']);
+
+        Livewire::test(PropertyCatalog::class)
+            ->set('from', $this->day(10))
+            ->set('to', $this->day(5))
+            ->assertDontSee('from='.$this->day(10));
+    }
+
     public function test_the_public_catalogue_page_renders(): void
     {
         Property::factory()->count(2)->create();

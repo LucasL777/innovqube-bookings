@@ -24,6 +24,13 @@ class PropertyCatalog extends Component
     #[Url(except: '')]
     public string $to = '';
 
+    /** @var array{0: CarbonImmutable, 1: CarbonImmutable}|null */
+    private ?array $range = null;
+
+    private ?string $dateError = null;
+
+    private bool $rangeComputed = false;
+
     public function updating(mixed $property, mixed $value): void
     {
         $this->resetPage();
@@ -38,45 +45,80 @@ class PropertyCatalog extends Component
     /**
      * Lien vers le formulaire de réservation en conservant la période
      * filtrée : l'utilisateur ne doit pas avoir à la ressaisir.
+     * Aucune date n'est transmise si le filtre est invalide.
      */
     public function bookingUrl(Property $property): string
     {
+        $this->computeRange();
+
         return route('properties.book', array_filter([
             'property' => $property->id,
-            'from' => $this->from !== '' ? $this->from : null,
-            'to' => $this->to !== '' ? $this->to : null,
+            'from' => $this->range ? $this->range[0]->toDateString() : null,
+            'to' => $this->range ? $this->range[1]->toDateString() : null,
         ]));
     }
 
-    /**
-     * Retourne la plage demandée, ou null si elle est incomplète/invalide.
-     * On ne veut pas d'erreur si l'utilisateur saisit n'importe quoi.
-     *
-     * @return array{0: CarbonImmutable, 1: CarbonImmutable}|null
-     */
-    private function dateRange(): ?array
+    private function parseDate(string $value): ?CarbonImmutable
     {
-        if ($this->from === '' || $this->to === '') {
+        if ($value === '' || strlen($value) > 10) {
             return null;
         }
 
         try {
-            $start = CarbonImmutable::parse($this->from)->startOfDay();
-            $end = CarbonImmutable::parse($this->to)->startOfDay();
+            return CarbonImmutable::parse($value)->startOfDay();
         } catch (\Throwable) {
             return null;
         }
+    }
 
-        if ($end->lessThanOrEqualTo($start)) {
-            return null;
+    /**
+     * Valide la plage et la mémorise pour la requête en cours.
+     * Un filtre invalide n'est jamais appliqué : le message d'erreur
+     * explique à l'utilisateur quoi corriger, et la liste reste complète.
+     */
+    private function computeRange(): void
+    {
+        if ($this->rangeComputed) {
+            return;
         }
 
-        return [$start, $end];
+        $this->rangeComputed = true;
+
+        $from = $this->parseDate($this->from);
+        $to = $this->parseDate($this->to);
+
+        if ($this->from !== '' && $from === null) {
+            $this->dateError = "La date d'arrivée n'est pas valide.";
+
+            return;
+        }
+
+        if ($this->to !== '' && $to === null) {
+            $this->dateError = "La date de départ n'est pas valide.";
+
+            return;
+        }
+
+        if ($from !== null && $from->lessThan(CarbonImmutable::today())) {
+            $this->dateError = "La date d'arrivée ne peut pas être dans le passé.";
+
+            return;
+        }
+
+        if ($from !== null && $to !== null && $to->lessThanOrEqualTo($from)) {
+            $this->dateError = "La date de départ doit être postérieure à la date d'arrivée.";
+
+            return;
+        }
+
+        if ($from !== null && $to !== null) {
+            $this->range = [$from, $to];
+        }
     }
 
     public function render(): View
     {
-        $range = $this->dateRange();
+        $this->computeRange();
 
         $properties = Property::query()
             ->when($this->search !== '', function ($query) {
@@ -89,8 +131,8 @@ class PropertyCatalog extends Component
             })
             // Miroir exact de la règle d'overlap : aucun séjour actif
             // ne doit chevaucher la plage demandée.
-            ->when($range !== null, function ($query) use ($range) {
-                [$start, $end] = $range;
+            ->when($this->range !== null, function ($query) {
+                [$start, $end] = $this->range;
 
                 $query->whereDoesntHave('bookings', function ($booking) use ($start, $end) {
                     $booking->active()->overlapping($start, $end);
@@ -101,7 +143,8 @@ class PropertyCatalog extends Component
 
         return view('livewire.property-catalog', [
             'properties' => $properties,
-            'range' => $range,
+            'range' => $this->range,
+            'dateError' => $this->dateError,
         ]);
     }
 }
