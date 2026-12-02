@@ -22,6 +22,12 @@
                                 Mes réservations
                             </x-nav-link>
                         @endif
+
+                        @if (auth()->user()->is_admin)
+                            <x-nav-link :href="url('/admin')" :active="request()->is('admin*')">
+                                Administration
+                            </x-nav-link>
+                        @endif
                     @endauth
                 </div>
             </div>
@@ -90,6 +96,12 @@
                 @if (Route::has('bookings.index'))
                     <x-responsive-nav-link :href="route('bookings.index')" :active="request()->routeIs('bookings.*')">
                         Mes réservations
+                    </x-responsive-nav-link>
+                @endif
+
+                @if (auth()->user()->is_admin)
+                    <x-responsive-nav-link :href="url('/admin')" :active="request()->is('admin*')">
+                        Administration
                     </x-responsive-nav-link>
                 @endif
             @endauth

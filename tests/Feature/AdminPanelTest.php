@@ -38,6 +38,17 @@ class AdminPanelTest extends TestCase
             ->assertOk();
     }
 
+    public function test_the_admin_link_is_only_visible_for_administrators(): void
+    {
+        $this->actingAs(User::factory()->admin()->create())
+            ->get(route('properties.index'))
+            ->assertSee('Administration');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('properties.index'))
+            ->assertDontSee('Administration');
+    }
+
     public function test_an_admin_can_browse_properties_and_bookings(): void
     {
         $property = Property::factory()->create(['name' => 'Chalet de test']);
