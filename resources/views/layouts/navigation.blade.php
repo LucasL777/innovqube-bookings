@@ -17,10 +17,6 @@
                     </x-nav-link>
 
                     @auth
-                        <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
-                            {{ __('Dashboard') }}
-                        </x-nav-link>
-
                         @if (Route::has('bookings.index'))
                             <x-nav-link :href="route('bookings.index')" :active="request()->routeIs('bookings.*')">
                                 Mes réservations
@@ -91,10 +87,6 @@
             </x-responsive-nav-link>
 
             @auth
-                <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
-                    {{ __('Dashboard') }}
-                </x-responsive-nav-link>
-
                 @if (Route::has('bookings.index'))
                     <x-responsive-nav-link :href="route('bookings.index')" :active="request()->routeIs('bookings.*')">
                         Mes réservations
