@@ -1,11 +1,15 @@
 <?php
 
 use App\Http\Controllers\ProfileController;
+use App\Livewire\PropertyCatalog;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return view('welcome');
 });
+
+// Catalogue public : on peut consulter les biens avant de se connecter.
+Route::get('/properties', PropertyCatalog::class)->name('properties.index');
 
 Route::get('/dashboard', function () {
     return view('dashboard');
