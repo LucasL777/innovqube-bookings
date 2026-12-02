@@ -23,11 +23,56 @@ class BookingForm extends Component
 
     public int $guests = 1;
 
+    /** La période a-t-elle été reprise du filtre du catalogue ? */
+    public bool $fromSearch = false;
+
+    public ?string $originFrom = null;
+
+    public ?string $originTo = null;
+
     public function mount(Property $property): void
     {
         $this->property = $property;
-        $this->start_date = CarbonImmutable::today()->addDay()->toDateString();
-        $this->end_date = CarbonImmutable::today()->addDays(3)->toDateString();
+
+        // On reprend la plage choisie dans le catalogue (query string),
+        // sinon on propose un séjour par défaut de deux nuits.
+        $from = $this->parseDate(request()->query('from'));
+        $to = $this->parseDate(request()->query('to'));
+
+        $start = $from ?? CarbonImmutable::today()->addDay();
+        $end = $to ?? $start->addDays(2);
+
+        if ($end->lessThanOrEqualTo($start)) {
+            $end = $start->addDays(2);
+        }
+
+        $this->start_date = $start->toDateString();
+        $this->end_date = $end->toDateString();
+
+        $this->fromSearch = $from !== null && $to !== null;
+        $this->originFrom = $from?->toDateString();
+        $this->originTo = $to?->toDateString();
+    }
+
+    private function parseDate(mixed $value): ?CarbonImmutable
+    {
+        if (! is_string($value) || $value === '' || strlen($value) > 10) {
+            return null;
+        }
+
+        try {
+            return CarbonImmutable::parse($value)->startOfDay();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    public function backToCatalogUrl(): string
+    {
+        return route('properties.index', array_filter([
+            'from' => $this->originFrom,
+            'to' => $this->originTo,
+        ]));
     }
 
     /**

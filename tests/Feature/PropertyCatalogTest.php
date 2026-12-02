@@ -92,6 +92,19 @@ class PropertyCatalogTest extends TestCase
             ->assertDontSee('Loft du Vieux-Port');
     }
 
+    public function test_the_catalogue_link_carries_the_selected_dates(): void
+    {
+        $property = Property::factory()->create(['name' => 'Bien disponible']);
+
+        $this->get(route('properties.index', [
+            'from' => $this->day(10),
+            'to' => $this->day(14),
+        ]))
+            ->assertOk()
+            ->assertSee('from='.$this->day(10))
+            ->assertSee('to='.$this->day(14));
+    }
+
     public function test_the_public_catalogue_page_renders(): void
     {
         Property::factory()->count(2)->create();

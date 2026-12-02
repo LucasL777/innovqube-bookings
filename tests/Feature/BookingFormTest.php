@@ -109,6 +109,48 @@ class BookingFormTest extends TestCase
             ->assertHasErrors('end_date');
     }
 
+    public function test_it_prefills_the_dates_chosen_in_the_catalogue(): void
+    {
+        $property = Property::factory()->create();
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('properties.book', [
+                'property' => $property,
+                'from' => $this->day(10),
+                'to' => $this->day(14),
+            ]))
+            ->assertOk()
+            ->assertSee(\Carbon\CarbonImmutable::parse($this->day(10))->format('d/m/Y'))
+            ->assertSee(\Carbon\CarbonImmutable::parse($this->day(14))->format('d/m/Y'));
+    }
+
+    public function test_it_falls_back_on_default_dates_when_the_query_string_is_invalid(): void
+    {
+        $property = Property::factory()->create();
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('properties.book', [
+                'property' => $property,
+                'from' => 'pas-une-date',
+                'to' => '2026-12-40',
+            ]))
+            ->assertOk();
+    }
+
+    public function test_the_back_link_keeps_the_catalogue_filters(): void
+    {
+        $property = Property::factory()->create();
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('properties.book', [
+                'property' => $property,
+                'from' => $this->day(10),
+                'to' => $this->day(14),
+            ]))
+            ->assertOk()
+            ->assertSee('from='.$this->day(10));
+    }
+
     public function test_the_form_requires_authentication(): void
     {
         $property = Property::factory()->create();

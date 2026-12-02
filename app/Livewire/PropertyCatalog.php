@@ -36,6 +36,19 @@ class PropertyCatalog extends Component
     }
 
     /**
+     * Lien vers le formulaire de réservation en conservant la période
+     * filtrée : l'utilisateur ne doit pas avoir à la ressaisir.
+     */
+    public function bookingUrl(Property $property): string
+    {
+        return route('properties.book', array_filter([
+            'property' => $property->id,
+            'from' => $this->from !== '' ? $this->from : null,
+            'to' => $this->to !== '' ? $this->to : null,
+        ]));
+    }
+
+    /**
      * Retourne la plage demandée, ou null si elle est incomplète/invalide.
      * On ne veut pas d'erreur si l'utilisateur saisit n'importe quoi.
      *

@@ -1,8 +1,17 @@
 <div class="py-8">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <a href="{{ route('properties.index') }}" class="text-sm font-medium text-indigo-600 hover:underline">
+        <a href="{{ $this->backToCatalogUrl() }}" class="text-sm font-medium text-indigo-600 hover:underline">
             ← Retour au catalogue
         </a>
+
+        @if ($fromSearch)
+            <p class="mt-2 inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-sm text-indigo-700">
+                Période reprise de votre recherche :
+                {{ \Carbon\CarbonImmutable::parse($start_date)->format('d/m/Y') }}
+                →
+                {{ \Carbon\CarbonImmutable::parse($end_date)->format('d/m/Y') }}
+            </p>
+        @endif
 
         <div class="mt-4 grid gap-8 lg:grid-cols-3">
             <!-- Colonne bien -->
