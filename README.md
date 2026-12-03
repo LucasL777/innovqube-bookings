@@ -27,7 +27,7 @@ Mini-application de réservation de biens immobiliers : catalogue avec filtre de
 Prérequis : PHP 8.2+, Composer, MySQL ou MariaDB, Node 18+.
 
 ```bash
-composer install
+composer install        # publie aussi les assets du panel Filament
 cp .env.example .env
 php artisan key:generate
 
@@ -42,6 +42,8 @@ php artisan serve
 ```
 
 L'application est disponible sur http://localhost:8000.
+
+> Les assets du panel (`public/css/filament`, `public/js/filament`) ne sont pas versionnés : ils sont générés par `php artisan filament:upgrade`, exécuté automatiquement par `composer install`. Pour les republier manuellement : `php artisan filament:upgrade`.
 
 ### Comptes de démonstration
 
